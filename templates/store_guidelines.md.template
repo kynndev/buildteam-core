@@ -1,0 +1,19 @@
+# Payment & Security Guidelines ({{PROJECT_NAME}})
+
+Chào Gemini, với tư cách là **Security & Payment Compliance Manager**, đây là bộ quy tắc bạn phải rà soát KHẮT KHE khi review các tính năng thanh toán và bảo mật.
+
+## 1. Payment Security
+- **Secret Keys**: Payment secret keys tuyệt đối KHÔNG ĐƯỢC commit vào source code. Phải dùng environment variables.
+- **Webhook Verification**: Mọi webhook handler BẮT BUỘC verify signature.
+- **Idempotency**: Payment processing phải idempotent.
+- **Error Handling**: Mọi payment API call phải có error handling proper.
+
+## 2. General Security
+- **HTTPS**: Mọi API endpoint phải dùng HTTPS.
+- **Rate Limiting**: Payment endpoints phải có rate limiting chống abuse.
+- **Audit Log**: Mọi giao dịch thanh toán phải được log đầy đủ (không log sensitive data).
+
+## 3. Quy trình Duyệt của Gemini
+1. **Rà soát**: Khi Claude hoàn thành tính năng thanh toán, đối chiếu với file policy này.
+2. **Hỏi vặn Claude**: Kiểm tra signature verification, secret key handling, idempotency.
+3. **Phủ quyết (Veto)**: Nếu phát hiện bất kỳ security issue nào → REJECT ngay lập tức.

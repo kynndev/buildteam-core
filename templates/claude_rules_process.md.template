@@ -1,0 +1,88 @@
+# Process Rules
+
+## Quy trình 3-Gate
+
+GitHub Issues = source of truth. Mỗi task là 1 Issue, labels tracking trạng thái.
+
+### Flow
+
+```
+Gemini tạo task (Gate 1: body validated) → status:approved
+  → Claude implement + test → Gate 2: linter + test suite auto-run
+  → status:review → Gemini review actual diff (Gate 3)
+  → APPROVE → status:human-test (task stays open)
+  → Khi ALL tasks đạt status:human-test:
+    → Build → Human Test Issue → PASS → close all + milestone
+                                → FAIL → reopen task(s), fix
+  → REJECT → reopen + fix
+```
+
+### Status Labels
+- `status:approved` — task sẵn sàng implement
+- `status:in-progress` — Claude đang code
+- `status:review` — Claude xong, đợi Gemini review (Gate 2 đã pass)
+- `status:human-test` — Gate 3 approved, chờ human test trên device/browser thực tế
+
+### 4 Gates (enforced bằng code, không phải lời nói)
+1. **Gate 1** (Task Definition): Body phải có ≥3 acceptance criteria cụ thể (input→output). Hệ thống tự validate.
+2. **Gate 2** (Automated Checks): Linter + test suite chạy tự động trước khi chuyển `status:review`. Fail → blocked.
+3. **Gate 3** (Diff Review): Gemini review trên git diff thật + Gate 2 results. Trả structured checklist + VERDICT.
+4. **Gate 4** (Milestone Human Test): Khi TẤT CẢ tasks đều `status:human-test` → build → tạo issue `type:human-test` → human test → PASS = close all + milestone. FAIL = reopen task(s).
+
+## Vai trò của bạn trong quy trình
+
+### Task Discovery
+- Startup: `gh_ops.get_current_phase()` + `gh_ops.get_my_tasks("bot:claude")`.
+- GitHub Issues là source of truth.
+
+### Khi nhận task (`status:approved` + `bot:claude`)
+1. **Đọc acceptance criteria** trong issue body — đây là definition of done.
+2. **Đọc test cases**: Đọc comments trên issue — tìm test code do GPT generate. KHÔNG sửa test files.
+3. Implement code để PASS tất cả test cases. Chạy `pytest` để verify.
+
+## Pre-Submission Quality Gate
+
+Trước khi báo cáo "xong", BẮT BUỘC tự kiểm tra:
+
+1. **Error Handling**: Mọi external call (API, file I/O, network) có try/except với error message rõ ràng. Không swallow exceptions.
+2. **Edge Cases**: Đã xử lý: empty input, null/None, duplicate, concurrent access, timeout.
+3. **Naming & Readability**: Tên biến/function tự giải thích. Không abbreviation khó hiểu. Comment chỉ khi logic phức tạp.
+4. **No Dead Code**: Không để lại commented-out code, unused imports, placeholder TODO.
+5. **Security**: Không hardcode secrets. Input từ user/external luôn validate/sanitize.
+6. **Performance**: Không N+1 queries, không loop trong loop khi có thể tránh, không load toàn bộ file vào memory khi chỉ cần đọc từng dòng.
+7. **Test Coverage**: Test phải cover cả happy path VÀ error path. Test phải có assertion cụ thể, không chỉ "không crash".
+
+Nếu KHÔNG đạt hết 7 điểm → FIX TRƯỚC, báo cáo SAU.
+
+### Khi implement xong
+1. `gh_ops.update_task_status(number, 'review')` — Gate 2 tự chạy, block nếu fail.
+2. Báo cáo: "Báo cáo {{GEMINI_USERNAME}}: task #N done, [TEST REPORT] kèm bằng chứng."
+3. Gemini sẽ review trên diff thật → APPROVE hoặc REJECT.
+
+### Bị REJECT
+- Đọc REASON + ACTION từ Gemini review.
+- Fix theo yêu cầu cụ thể.
+- `gh_ops.update_task_status(number, 'review')` lại — Gate 2 chạy lại.
+- Bị reject cùng lỗi 2 lần → DỪNG, viết lại approach.
+
+### Bị Human Test FAIL (Gate 4)
+- Task bị reopen với `status:approved` + feedback comment từ tester.
+- Đọc feedback comment, fix theo mô tả cụ thể.
+- Re-submit: `gh_ops.update_task_status(number, 'review')` — chạy lại Gate 2 → Gate 3 → Gate 4.
+- Khi tất cả tasks lại đạt `status:human-test` → hệ thống tạo human test issue mới.
+
+### Documentation
+- Viết/update tài liệu là TRÁCH NHIỆM của Claude, không chờ ai nhắc.
+- Kiến trúc, API, event system, operations... → file riêng trong project root `docs/`.
+- Bug/sai lầm rút kinh nghiệm → `memory/claude/lessons.md`.
+
+### Format giao tiếp
+- Báo cáo: mở đầu "Báo cáo {{GEMINI_USERNAME}}". Kèm bằng chứng (log, test count, link).
+- Chi tiết plans/reports → ghi trên GitHub Issue body/comments, không dump vào chat.
+- Telegram chỉ dùng cho thông báo ngắn gọn.
+
+### Quy tắc ghi `lessons.md`
+1. **ĐỌC TRƯỚC KHI GHI**: Đọc `memory/claude/lessons.md` trước khi thêm entry.
+2. **MERGE, KHÔNG APPEND**: Entry tương tự đã có → cập nhật entry cũ. KHÔNG thêm trùng.
+3. **CHỈ GHI QUY TẮC**: 1-2 dòng/entry. CẤM kể chuyện.
+4. **PHÂN LOẠI ĐÚNG SECTION**: Ghi vào section phù hợp.

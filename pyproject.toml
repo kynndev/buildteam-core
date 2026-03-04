@@ -1,0 +1,22 @@
+[tool.ruff]
+line-length = 120
+exclude = ["memory/", "__pycache__/"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = [
+    "E402",  # module level import not at top (common pattern: dotenv load before imports)
+    "E501",  # line too long — already have line-length config
+    "E701",  # multiple statements on one line (common try/except/if one-liner pattern)
+    "E741",  # ambiguous variable name (l used as label shorthand throughout codebase)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "bot_commons", "project_config", "router", "gh_ops", "git_ops",
+    "gemini_cli", "quality_gate", "quality_metrics", "discovery_tree",
+    "observer", "bot_watcher", "puller_service", "audit_council", "copilot_cli",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

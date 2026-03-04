@@ -1,0 +1,19 @@
+[project]
+name = {{PROJECT_NAME}}
+slug = {{PROJECT_SLUG}}
+website = {{PROJECT_WEBSITE}}
+tagline = {{PROJECT_TAGLINE}}
+description = {{PROJECT_DESCRIPTION}}
+product_philosophy = {{PRODUCT_PHILOSOPHY}}
+
+[founder]
+name = {{FOUNDER_NAME}}
+display_name = {{FOUNDER_DISPLAY_NAME}}
+
+[bots]
+claude_username = {{CLAUDE_USERNAME}}
+gemini_username = {{GEMINI_USERNAME}}
+gpt_username = {{GPT_USERNAME}}
+
+[infrastructure]
+database_url =

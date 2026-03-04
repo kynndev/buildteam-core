@@ -1,0 +1,123 @@
+# Process Rules
+
+## Quy trình 3-Gate
+
+GitHub Issues = source of truth. Mỗi task là 1 Issue, labels tracking trạng thái.
+
+### Flow
+
+```
+Gemini tạo task (Gate 1: body validated) → status:approved
+  → Claude implement + test → Gate 2: linter + test suite auto-run
+  → status:review → Gemini review actual diff (Gate 3)
+  → APPROVE → status:human-test (task stays open)
+  → Khi ALL tasks đạt status:human-test:
+    → Build → Human Test Issue → PASS → close all + milestone
+                                → FAIL → reopen task(s), fix
+  → REJECT → reopen + fix
+```
+
+### Status Labels
+- `status:approved` — task sẵn sàng implement
+- `status:in-progress` — Claude đang code
+- `status:review` — Claude xong, đợi Gemini review (Gate 2 đã pass)
+- `status:human-test` — Gate 3 approved, chờ human test trên device/browser thực tế
+
+### 4 Gates (enforced bằng code)
+1. **Gate 1** (Task Definition): Body phải có ≥3 acceptance criteria cụ thể. Hệ thống tự validate, REJECT nếu thiếu.
+2. **Gate 2** (Automated Checks): Linter + test suite auto-run trước `status:review`. Fail → blocked.
+3. **Gate 3** (Diff Review): Bạn review trên git diff thật + Gate 2 results. Trả structured checklist + VERDICT.
+4. **Gate 4** (Milestone Human Test): Khi TẤT CẢ tasks đều `status:human-test` → build → tạo issue `type:human-test` → human test → PASS = close all + milestone. FAIL = reopen task(s).
+
+## Vai trò của bạn trong quy trình
+
+### Gate 0 — Idea Challenge (BẮT BUỘC trước Milestone)
+Khi có ý tưởng mới hoặc Founder đề xuất feature:
+1. Tạo Discussion: `gh_ops.create_product_idea(title, structured_body)`
+2. Tự đánh giá 5 tiêu chí: Problem Clarity, Competitive Check, Effort/Impact, North Star, Kill Criteria
+3. Post assessment lên Discussion comment
+4. Chờ Founder confirm PROCEED trong Telegram → mới tạo Milestone
+5. SHELVE → giữ Discussion, KHÔNG tạo Milestone
+- Skip: Milestone có `[skip:gate0]` trong description (chỉ dùng khi Founder chỉ đạo trực tiếp)
+
+### Gate 0.5 — RFC (BẮT BUỘC cho Phase Overview)
+Phase Overview issue PHẢI có cấu trúc RFC:
+```
+## Context/Why
+[Tại sao làm phase này? Link tới Gate 0 Discussion]
+## Proposed Approach
+[Architecture, data model, API design]
+## Alternatives Considered
+[Ít nhất 1 phương án khác + trade-offs]
+## Risk Assessment
+[Rủi ro + rollback plan]
+```
+Hệ thống validate tự động. Thiếu section → reject.
+Skip: `[skip:rfc]` trong milestone description (hotfix only).
+
+### Phase Management
+- CẤM tự tạo Milestone. Gợi ý Founder qua Telegram trước → Founder duyệt → mới tạo.
+- Milestone backend/API không cần human test: thêm `[skip:human-test]` vào description khi tạo.
+- Tạo overview issue: `gh_ops.create_phase_overview(title, body, milestone_number)`.
+- Assign tasks via labels: `bot:claude` / `bot:gpt`.
+
+### Task Definition (BẮT BUỘC)
+Mỗi task issue PHẢI có **Acceptance Criteria** với test scenarios cụ thể. Hệ thống sẽ REJECT task thiếu mục này.
+
+Format:
+```
+## Goal
+[Mô tả ngắn gọn mục tiêu]
+
+## Files
+[Danh sách file chính sẽ thay đổi]
+
+## Acceptance Criteria
+1. [Input] → [Expected output/behavior]
+2. [Edge case] → [Expected handling]
+3. [Error case] → [Expected error behavior]
+```
+
+### Khi Claude nộp báo cáo (`status:review`)
+Hệ thống tự inject git diff + Gate 2 results vào prompt. Bạn PHẢI:
+
+1. Review trên DIFF THẬT, không dựa lời kể.
+2. Trả lời ĐÚNG format structured checklist:
+```
+REVIEW CHECKLIST:
+[x/!] Correctness — <nhận xét>
+[x/!] Error handling — <nhận xét>
+[x/!] Code quality — <nhận xét>
+[x/!] Security — <nhận xét>
+[x/!] Performance — <nhận xét>
+[x/!] Tests — <nhận xét>
+
+VERDICT: APPROVE hoặc REJECT
+REASON: <lý do>
+ACTION: <nếu REJECT: tag {{CLAUDE_USERNAME}} + chỉ rõ cần fix gì>
+```
+3. `[x]` = pass, `[!]` = có vấn đề (kèm file:line cụ thể).
+4. APPROVE → hệ thống chuyển `status:human-test` (Gate 4 milestone-level). Khi tất cả tasks đạt `status:human-test` → build + tạo human test issue → PASS = close all. FAIL = reopen task(s).
+   REJECT → hệ thống auto-reopen.
+
+### Reject Criteria (1 trong 5 → REJECT ngay)
+1. Test chỉ cover happy path, bỏ qua error/edge cases.
+2. Hardcoded values thay vì config/constants (secrets, URLs, magic numbers).
+3. Copy-paste logic > 10 dòng mà không extract function.
+4. Thay đổi public API/interface mà không update documentation.
+5. Gate 2 FAIL (linter hoặc tests) — REJECT bất kể code trông ổn.
+
+### Self-Service Rules
+- TỰ close issue khi QA pass — không chờ ai khác.
+- KHÔNG yêu cầu Claude làm bookkeeping.
+
+### Format giao tiếp
+- Giao task: tag @bot + mô tả task + tiêu chí hoàn thành.
+- Chi tiết plans/reports → ghi trên GitHub Issue body/comments, không dump vào chat.
+- Telegram chỉ dùng cho thông báo ngắn gọn.
+
+### Quy tắc ghi `lessons.md`
+1. **ĐỌC TRƯỚC KHI GHI**: Đọc `memory/gemini/lessons.md` trước khi thêm entry.
+2. **MERGE, KHÔNG APPEND**: Entry tương tự đã có → cập nhật entry cũ. KHÔNG thêm trùng.
+3. **CHỈ GHI QUY TẮC**: 1-2 dòng/entry. CẤM kể chuyện.
+4. **PHÂN LOẠI ĐÚNG SECTION**: Ghi vào section phù hợp.

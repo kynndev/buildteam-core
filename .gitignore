@@ -1,0 +1,6 @@
+*.log
+*_backlog.json
+.env
+__pycache__/
+gemini_key.txt
+*.key
